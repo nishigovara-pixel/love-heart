@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Love Heart</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const PHRASES = [
+  "I love you", "Seni seviyorum", "Te amo", "Je t'aime",
+  "Ich liebe dich", "Ti amo", "Eu te amo", "\u042f \u0442\u0435\u0431\u044f \u043b\u044e\u0431\u043b\u044e",
+  "\u0441\u0430\u0440\u0430\u043d\u0433\u0445\u044d", "\u611b\u3057\u3066\u308b", "\u6211\u7231\u4f60",
+  "\u03a3' \u03b1\u03b3\u03b1\u03c0\u03ce", "Ik hou van jou", "Jag \u00e4lskar dig",
+  "Kocham ci\u0119", "\u0e09\u0e31\u0e19\u0e23\u0e31\u0e01\u0e04\u0e38\u0e13", "Anh y\u00eau em",
+  "Aku cinta kamu", "\u042f \u0442\u0435\u0431\u0435 \u043a\u043e\u0445\u0430\u044e",
+  "\u092e\u0948\u0902 \u0924\u0941\u092e\u0938\u0947 \u092a\u094d\u092f\u093e\u0930 \u0915\u0930\u0924\u093e \u0939\u0942\u0901"
+];
+const PALETTE = ["#ff1a1a", "#ff4b4b", "#d40000", "#ff7a7a", "#b30000", "#ff2050"];
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+let W, H, S, cx, cy, phrases, T0, flickerOn;
+const OUT_N = 80, FILL_N = 320, OUT_DUR = 2.6, FILL_DUR = 4.6;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function rnd() { return Math.random(); }
+function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+
+function heartXY(a) {
+  const x = 16 * Math.pow(Math.sin(a), 3);
+  const y = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+  return [cx + x * S, cy - (y + 6) * S];
+}
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 3);
+  W = cv.width = Math.floor(innerWidth * dpr);
+  H = cv.height = Math.floor(innerHeight * dpr);
+  S = Math.min(W / 36, H / 26);
+  cx = W / 2; cy = H / 2;
+  build();
+}
+
+function mkPhrase(x, y) {
+  return {
+    x: x, y: y,
+    text: pick(PHRASES),
+    size: S * (0.5 + rnd() * 0.55),
+    color: pick(PALETTE),
+    alpha: 0.55 + rnd() * 0.45,
+    appear: 1,
+    nextFlick: 0
+  };
+}
+
+function build() {
+  phrases = [];
+  for (let i = 0; i < OUT_N; i++) {
+    const a = (i / OUT_N) * Math.PI * 2;
+    const [x, y] = heartXY(a);
+    phrases.push(Object.assign(mkPhrase(x, y), { kind: 0, order: i }));
+  }
+  const c0 = heartXY(0); // верхняя точка — центр для стягивания
+  for (let i = 0; i < FILL_N; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * 0.94;
+    const [ex, ey] = heartXY(a);
+    const x = cx + (ex - c0[0]) * r;
+    const y = cy + (ey - cy) * r;
+    phrases.push(Object.assign(mkPhrase(x, y), { kind: 1, order: i }));
+  }
+  if (reduced) { T0 = -1e9; }
+}
+
+function draw(now) {
+  const p = (now - T0) / 1000;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const outCount = reduced ? OUT_N : Math.min(OUT_N, (p / OUT_DUR) * OUT_N);
+  const fillCount = reduced ? FILL_N : Math.max(0, Math.min(FILL_N, ((p - OUT_DUR) / FILL_DUR) * FILL_N));
+
+  for (const ph of phrases) {
+    let vis;
+    if (ph.kind === 0) vis = Math.max(0, Math.min(1, outCount - ph.order));
+    else vis = Math.max(0, Math.min(1, fillCount - ph.order));
+    if (vis <= 0) continue;
+
+    if (!reduced && p > OUT_DUR + 0.5 && now > ph.nextFlick) {
+      if (rnd() < 0.22) {
+        ph.color = pick(PALETTE);
+        ph.alpha = 0.5 + rnd() * 0.5;
+        ph.size = S * (0.5 + rnd() * 0.55);
+      }
+      ph.nextFlick = now + 250 + rnd() * 900;
+    }
+
+    ctx.globalAlpha = ph.alpha * vis;
+    ctx.font = "bold " + Math.round(ph.size) + "px Arial, sans-serif";
+    ctx.shadowColor = ph.color;
+    ctx.shadowBlur = ph.size * 0.7;
+    ctx.fillStyle = ph.color;
+    ctx.fillText(ph.text, ph.x, ph.y);
+  }
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+addEventListener("resize", resize);
+addEventListener("pointerdown", () => { T0 = performance.now(); build(); });
+resize();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
